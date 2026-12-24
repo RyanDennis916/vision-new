@@ -9,7 +9,7 @@ public final class RobotProfileSelector {
     public static <T> T select(String robotId, Map<String, ? extends T> profilesById) {
         Objects.requireNonNull(profilesById, "profilesById");
         if (robotId == null || robotId.isBlank()) {
-            throw new IllegalArgumentException("Robot ID must not be blank");
+            throw new IllegalArgumentException("Robot ID must NOT be blank");
         }
 
         T profile = profilesById.get(robotId);

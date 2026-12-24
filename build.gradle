@@ -1,0 +1,22 @@
+plugins {
+    id 'java-library'
+    id 'edu.wpi.first.GradleRIO' version '2026.2.1'
+}
+
+group = 'org.team1280'
+version = '0.1.0'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+sourceSets.main.java {
+    setSrcDirs(['.'])
+    include 'Camera.java', 'VisionSubsystem.java', 'RobotProfileSelector.java'
+}
+
+dependencies {
+    api wpi.java.deps.wpilib()
+    api wpi.java.vendor.java()
+}
