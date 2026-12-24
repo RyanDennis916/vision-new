@@ -7,8 +7,10 @@ import edu.wpi.first.util.sendable.SendableBuilder;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Creates one camera per configuration and forwards new pose measurements to the dt
@@ -19,7 +21,15 @@ public class VisionSubsystem extends SubsystemBase {
      * @param nickname exact camera nickname in PhotonVision
      * @param robotToCamera transform from the drivetrain's robot origin to the camera
      */
-    public record CameraConfig(String nickname, Transform3d robotToCamera) {}
+    public record CameraConfig(String nickname, Transform3d robotToCamera) {
+        public CameraConfig {
+            Objects.requireNonNull(nickname, "nickname");
+            Objects.requireNonNull(robotToCamera, "robotToCamera");
+            if (nickname.isBlank()) {
+                throw new IllegalArgumentException("Camera nickname must not be blank");
+            }
+        }
+    }
 
     /**
      * Accepts a field-relative pose with its capture timestamp and tag quality data
@@ -57,7 +67,14 @@ public class VisionSubsystem extends SubsystemBase {
             VisionMeasurementConsumer addVisionMeasurement) {
         this.addVisionMeasurement =
                 Objects.requireNonNull(addVisionMeasurement, "addVisionMeasurement");
-        this.cameras = cameraConfigs.stream()
+        List<CameraConfig> configs = List.copyOf(cameraConfigs);
+        Set<String> nicknames = new HashSet<>();
+        for (CameraConfig config : configs) {
+            if (!nicknames.add(config.nickname())) {
+                throw new IllegalArgumentException("Duplicate camera nickname: " + config.nickname());
+            }
+        }
+        this.cameras = configs.stream()
                 .map(config -> new Camera(
                         config.nickname(),
                         fieldLayout,

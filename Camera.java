@@ -112,7 +112,7 @@ public class Camera implements Sendable {
      */
     public boolean shouldUseResult(PhotonPipelineResult result) {
         return result.hasTargets()
-                && result.getBestTarget().getPoseAmbiguity() < VisionConst.MAX_AMBIGUITY;
+                && result.getBestTarget().getPoseAmbiguity() < maxPoseAmbiguity;
     }
 
     public String getName() {
