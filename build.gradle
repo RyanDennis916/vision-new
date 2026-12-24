@@ -20,3 +20,32 @@ dependencies {
     api wpi.java.deps.wpilib()
     api wpi.java.vendor.java()
 }
+
+sourceSets {
+    desktopTest {
+        java.setSrcDirs(['tests'])
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+configurations {
+    desktopTestImplementation.extendsFrom implementation
+    desktopTestRuntimeOnly.extendsFrom runtimeOnly
+}
+
+tasks.register('robotProfileSelectorTest', JavaExec) {
+    dependsOn tasks.named('desktopTestClasses')
+    classpath = sourceSets.desktopTest.runtimeClasspath
+    mainClass = 'frc.robot.vision.RobotProfileSelectorTest'
+}
+
+tasks.register('visionMountGeometryTest', JavaExec) {
+    dependsOn tasks.named('desktopTestClasses')
+    classpath = sourceSets.desktopTest.runtimeClasspath
+    mainClass = 'frc.robot.vision.VisionMountGeometryTest'
+}
+
+tasks.named('check') {
+    dependsOn 'robotProfileSelectorTest', 'visionMountGeometryTest'
+}
