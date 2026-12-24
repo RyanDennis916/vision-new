@@ -17,15 +17,15 @@ public final class RobotProfileSelectorTest {
         checkProfile(profiles, "practice", practice);
         checkProfile(profiles, "competition", competition);
         checkRejected(profiles, "unknown", "No profile configured for robot ID: unknown");
-        checkRejected(profiles, " ", "Robot ID must not be blank");
-        checkRejected(profiles, null, "Robot ID must not be blank");
+        checkRejected(profiles, " ", "Robot ID must NOT be blank");
+        checkRejected(profiles, null, "Robot ID must NOT be blank");
         System.out.println("RobotProfileSelectorTest passed");
     }
 
     private static void checkProfile(Map<String, Profile> profiles, String id, Profile expected) {
         Profile actual = RobotProfileSelector.select(id, profiles);
         if (actual != expected) {
-            throw new AssertionError("Selected the wrong drivebase and camera profile for " + id);
+            throw new AssertionError("Selected wrong drivebase and camera profile for " + id);
         }
     }
 

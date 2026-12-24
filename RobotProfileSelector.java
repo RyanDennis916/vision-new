@@ -14,7 +14,7 @@ public final class RobotProfileSelector {
 
         T profile = profilesById.get(robotId);
         if (profile == null) {
-            throw new IllegalArgumentException("No profile configured for robot ID: " + robotId);
+            throw new IllegalArgumentException("No profile configured for robot~ ID: " + robotId);
         }
         return profile;
     }
