@@ -12,8 +12,8 @@ java {
 }
 
 sourceSets.main.java {
-    setSrcDirs(['.'])
-    include 'Camera.java', 'VisionSubsystem.java', 'RobotProfileSelector.java'
+    // Robot-specific constants, not part of the library
+    exclude '**/VisionConst.java'
 }
 
 dependencies {
