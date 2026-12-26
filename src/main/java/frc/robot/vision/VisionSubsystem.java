@@ -57,6 +57,13 @@ public class VisionSubsystem extends SubsystemBase {
      */
     private final VisionMeasurementConsumer addVisionMeasurement;
 
+    public VisionSubsystem(
+            AprilTagFieldLayout fieldLayout,
+            double maxPoseAmbiguity,
+            VisionMeasurementConsumer addVisionMeasurement) {
+        this(VisionConfig.load(), fieldLayout, maxPoseAmbiguity, addVisionMeasurement);
+    }
+
     /**
      * Creates a Camera for each configured mount using the same field layout and ambiguity cutoff.
      */

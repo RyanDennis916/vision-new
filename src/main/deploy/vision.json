@@ -1,0 +1,31 @@
+{
+  "cameras": [
+    {
+      "name": "Intake",
+      "forwardInches": -0.483014,
+      "leftInches": -10.733014,
+      "upInches": 20.5,
+      "rollDeg": 0,
+      "pitchDeg": 0,
+      "yawDeg": 45
+    },
+    {
+      "name": "Back",
+      "forwardInches": -2.865717,
+      "leftInches": -11.371457,
+      "upInches": 20.5,
+      "rollDeg": 0,
+      "pitchDeg": 0,
+      "yawDeg": 165
+    },
+    {
+      "name": "Right",
+      "forwardInches": -1.121457,
+      "leftInches": -13.115717,
+      "upInches": 20.5,
+      "rollDeg": 0,
+      "pitchDeg": 0,
+      "yawDeg": -75
+    }
+  ]
+}
