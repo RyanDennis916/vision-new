@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import edu.wpi.first.apriltag.AprilTagFields;
 import edu.wpi.first.math.geometry.Rotation3d;
 import edu.wpi.first.math.geometry.Transform3d;
 import edu.wpi.first.math.geometry.Translation3d;
@@ -22,22 +23,50 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
-public final class VisionConfig {
+/**
+ * The settings in deploy/vision.json.
+ *
+ * @param field the field layout to start with; "AUTO" or a missing entry means WPILib's current
+ *     season default
+ * @param cameras one entry per camera, in file order
+ */
+public record VisionConfig(AprilTagFields field, List<CameraConfig> cameras) {
+    private static final String AUTO_FIELD = "AUTO";
     private static final ObjectMapper JSON = new ObjectMapper()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
 
-    private VisionConfig() {}
+    public VisionConfig {
+        Objects.requireNonNull(field, "field");
+        cameras = List.copyOf(cameras);
+    }
 
-    public static List<CameraConfig> load() {
+    /**
+     * Returns every layout of the configured field's game, such as Welded and AndyMark. A game with
+     * only one layout returns just that one.
+     */
+    public List<AprilTagFields> fieldVariants() {
+        String game = gameName(field);
+        return Arrays.stream(AprilTagFields.values())
+                .filter(candidate -> gameName(candidate).equals(game))
+                .toList();
+    }
+
+    private static String gameName(AprilTagFields field) {
+        return field.name().replaceFirst("(?i)(welded|andymark)$", "");
+    }
+
+    public static VisionConfig load() {
         return load(Filesystem.getDeployDirectory().toPath().resolve("vision.json"));
     }
 
-    public static List<CameraConfig> load(Path file) {
+    public static VisionConfig load(Path file) {
         JsonNode root;
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             root = JSON.readTree(reader);
@@ -59,6 +88,7 @@ public final class VisionConfig {
         if (root == null || !root.isObject()) {
             throw invalid(file, "Expected a JSON object");
         }
+        AprilTagFields field = readField(file, root);
         JsonNode cameras = root.path("cameras");
         if (!cameras.isArray()) {
             throw invalid(file, "cameras must be an array");
@@ -90,7 +120,25 @@ public final class VisionConfig {
                     toRadians(number(file, camera, entry, "yawDeg")));
             configs.add(new CameraConfig(name, new Transform3d(translation, rotation)));
         }
-        return List.copyOf(configs);
+        return new VisionConfig(field, configs);
+    }
+
+    private static AprilTagFields readField(Path file, JsonNode root) {
+        JsonNode value = root.path("field");
+        if (value.isMissingNode()) {
+            return AprilTagFields.kDefaultField;
+        }
+        String name = value.textValue();
+        if (AUTO_FIELD.equalsIgnoreCase(name)) {
+            return AprilTagFields.kDefaultField;
+        }
+        for (AprilTagFields field : AprilTagFields.values()) {
+            if (field.name().equalsIgnoreCase(name)) {
+                return field;
+            }
+        }
+        throw invalid(file, "field must be \"AUTO\" or one of "
+                + Arrays.toString(AprilTagFields.values()) + ", but was " + value);
     }
 
     private static double number(Path file, JsonNode camera, String entry, String field) {

@@ -10,18 +10,21 @@ import org.photonvision.EstimatedRobotPose;
 import org.photonvision.PhotonCamera;
 import org.photonvision.PhotonPoseEstimator;
 import org.photonvision.targeting.PhotonPipelineResult;
+import org.photonvision.targeting.PhotonTrackedTarget;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.function.Function;
 
 public class Camera implements Sendable {
     // Read results from PV Camera with the configured nickname
     private final PhotonCamera camera;
     private final PhotonPoseEstimator poseEstimator;
-    // Upper bound on best target's pose ambiguity
+    // Upper bound on pose ambiguity for single-tag estimates
     private final double maxPoseAmbiguity;
 
     /** A vision measurement with all metadata needed for trust computation. */
@@ -72,47 +75,77 @@ public class Camera implements Sendable {
         List<VisionMeasurement> measurements = new ArrayList<>();
 
         for (PhotonPipelineResult frame : camera.getAllUnreadResults()) {
-            if (!shouldUseResult(frame)) {
-                continue;
-            }
-
-            Optional<EstimatedRobotPose> result =
-                    poseEstimator.estimateAverageBestTargetsPose(frame);
-            if (result.isEmpty()) {
-                continue;
-            }
-
-            EstimatedRobotPose estimate = result.get();
-            OptionalDouble averageDistance = estimate.targetsUsed.stream()
-                    .mapToDouble(target ->
-                            target.getBestCameraToTarget().getTranslation().getNorm())
-                    .average();
-            if (averageDistance.isEmpty()) {
-                continue;
-            }
-
-            measurements.add(new VisionMeasurement(
-                    camera.getName(),
-                    estimate.estimatedPose.toPose2d(),
-                    estimate.timestampSeconds,
-                    averageDistance.getAsDouble(),
-                    frame.getBestTarget().getPoseAmbiguity(),
-                    estimate.targetsUsed.size()));
+            toMeasurement(
+                            camera.getName(),
+                            frame,
+                            maxPoseAmbiguity,
+                            poseEstimator::estimateCoprocMultiTagPose,
+                            poseEstimator::estimateLowestAmbiguityPose)
+                    .ifPresent(measurements::add);
         }
 
         return measurements;
     }
 
-
     /**
-     * Decides whether to use the given pipeline result for pose estimation.
+     * Converts one frame into a measurement, preferring MultiTag and falling back to the least
+     * ambiguous single tag. The estimators are parameters so this can be tested without a robot.
      *
-     * @param result the pipeline result to evaluate
-     * @return true if the result should be used, false otherwise
+     * <p>The ambiguity cutoff applies only to the single-tag fallback. PhotonVision reports an
+     * ambiguity of -1 for tags solved by MultiTag, so applying it first would drop those frames.
      */
-    public boolean shouldUseResult(PhotonPipelineResult result) {
-        return result.hasTargets()
-                && result.getBestTarget().getPoseAmbiguity() < maxPoseAmbiguity;
+    static Optional<VisionMeasurement> toMeasurement(
+            String cameraName,
+            PhotonPipelineResult frame,
+            double maxPoseAmbiguity,
+            Function<PhotonPipelineResult, Optional<EstimatedRobotPose>> multiTagEstimator,
+            Function<PhotonPipelineResult, Optional<EstimatedRobotPose>> singleTagEstimator) {
+        Optional<EstimatedRobotPose> multiTagPose = multiTagEstimator.apply(frame);
+        if (multiTagPose.isPresent() && frame.getMultiTagResult().isPresent()) {
+            List<Short> usedIds = frame.getMultiTagResult().get().fiducialIDsUsed;
+            OptionalDouble averageDistance = frame.getTargets().stream()
+                    .filter(target -> usedIds.contains((short) target.getFiducialId()))
+                    .mapToDouble(Camera::distanceMeters)
+                    .average();
+            if (averageDistance.isPresent()) {
+                return Optional.of(new VisionMeasurement(
+                        cameraName,
+                        multiTagPose.get().estimatedPose.toPose2d(),
+                        multiTagPose.get().timestampSeconds,
+                        averageDistance.getAsDouble(),
+                        0.0, // MultiTag has no tag-flip ambiguity
+                        usedIds.size()));
+            }
+        }
+
+        // Negative ambiguity means PhotonVision could not compute it
+        Optional<PhotonTrackedTarget> bestTag = frame.getTargets().stream()
+                .filter(target -> target.getPoseAmbiguity() >= 0.0)
+                .min(Comparator.comparingDouble(PhotonTrackedTarget::getPoseAmbiguity))
+                .filter(target -> target.getPoseAmbiguity() < maxPoseAmbiguity);
+        if (bestTag.isEmpty()) {
+            return Optional.empty();
+        }
+
+        // The estimate lists every visible tag as used, but its pose comes from only this one.
+        // Reporting more than one would give it the trust of a MultiTag solution.
+        return singleTagEstimator.apply(frame)
+                .map(estimate -> new VisionMeasurement(
+                        cameraName,
+                        estimate.estimatedPose.toPose2d(),
+                        estimate.timestampSeconds,
+                        distanceMeters(bestTag.get()),
+                        bestTag.get().getPoseAmbiguity(),
+                        1));
+    }
+
+    private static double distanceMeters(PhotonTrackedTarget target) {
+        return target.getBestCameraToTarget().getTranslation().getNorm();
+    }
+
+    /** Replaces the tag positions used by the single-tag fallback. */
+    void setFieldLayout(AprilTagFieldLayout fieldLayout) {
+        poseEstimator.setFieldTags(fieldLayout);
     }
 
     public String getName() {

@@ -1,5 +1,6 @@
 package frc.robot.vision;
 
+import edu.wpi.first.apriltag.AprilTagFields;
 import edu.wpi.first.math.geometry.Transform3d;
 
 import frc.robot.vision.VisionSubsystem.CameraConfig;
@@ -29,6 +30,7 @@ public final class VisionConfigTest {
             checkInvalid(file, "Vision configuration file not found");
             checkValidConfigs(file);
             checkInvalidConfigs(file);
+            checkFields(file);
         } finally {
             Files.deleteIfExists(file);
             Files.delete(directory);
@@ -38,7 +40,7 @@ public final class VisionConfigTest {
 
     private static void checkValidConfigs(Path file) throws IOException {
         Files.writeString(file, wrap(CAMERA));
-        List<CameraConfig> configs = VisionConfig.load(file);
+        List<CameraConfig> configs = VisionConfig.load(file).cameras();
         if (configs.size() != 1 || !"Front".equals(configs.get(0).nickname())) {
             throw new AssertionError("Expected one Front camera");
         }
@@ -52,11 +54,15 @@ public final class VisionConfigTest {
         assertNear(Math.PI / 6.0, mount.getRotation().getZ(), "yaw");
 
         Files.writeString(file, wrap(""));
-        if (!VisionConfig.load(file).isEmpty()) {
+        if (!VisionConfig.load(file).cameras().isEmpty()) {
             throw new AssertionError("Expected an empty camera array to load zero cameras");
         }
 
-        List<String> deployedNames = VisionConfig.load(Path.of("src/main/deploy/vision.json"))
+        VisionConfig deployed = VisionConfig.load(Path.of("src/main/deploy/vision.json"));
+        if (deployed.field() != AprilTagFields.kDefaultField) {
+            throw new AssertionError("Unexpected deploy field: " + deployed.field());
+        }
+        List<String> deployedNames = deployed.cameras()
                 .stream()
                 .map(CameraConfig::nickname)
                 .toList();
@@ -83,6 +89,41 @@ public final class VisionConfigTest {
                 "cameras[0].yawDeg must be a finite number");
         checkInvalidJson(file, wrap(CAMERA.replace("\"yawDeg\": 30", "\"yawDeg\": 30, \"yawDeg\": 45")),
                 "Invalid JSON");
+    }
+
+    private static void checkFields(Path file) throws IOException {
+        checkField(file, "", AprilTagFields.kDefaultField);
+        checkField(file, "\"field\": \"AUTO\",", AprilTagFields.kDefaultField);
+        checkField(file, "\"field\": \"auto\",", AprilTagFields.kDefaultField);
+        checkField(file, "\"field\": \"k2026RebuiltAndymark\",", AprilTagFields.k2026RebuiltAndymark);
+        checkField(file, "\"field\": \"k2026rebuiltandymark\",", AprilTagFields.k2026RebuiltAndymark);
+
+        for (String value : List.of("\"k2026Rebuilt\"", "\"\"", "null", "2026")) {
+            checkInvalidJson(file, "{\"field\": " + value + ", \"cameras\": []}",
+                    "field must be \"AUTO\" or one of [");
+        }
+
+        checkVariants(AprilTagFields.k2026RebuiltWelded,
+                AprilTagFields.k2026RebuiltWelded, AprilTagFields.k2026RebuiltAndymark);
+        checkVariants(AprilTagFields.k2025ReefscapeAndyMark,
+                AprilTagFields.k2025ReefscapeWelded, AprilTagFields.k2025ReefscapeAndyMark);
+        checkVariants(AprilTagFields.k2024Crescendo, AprilTagFields.k2024Crescendo);
+    }
+
+    private static void checkField(Path file, String entry, AprilTagFields expected)
+            throws IOException {
+        Files.writeString(file, "{" + entry + "\"cameras\": []}");
+        AprilTagFields actual = VisionConfig.load(file).field();
+        if (actual != expected) {
+            throw new AssertionError("Expected " + expected + " for {" + entry + "}, got " + actual);
+        }
+    }
+
+    private static void checkVariants(AprilTagFields field, AprilTagFields... expected) {
+        List<AprilTagFields> actual = new VisionConfig(field, List.of()).fieldVariants();
+        if (!actual.equals(List.of(expected))) {
+            throw new AssertionError("Unexpected layouts for " + field + ": " + actual);
+        }
     }
 
     private static String wrap(String cameras) {
