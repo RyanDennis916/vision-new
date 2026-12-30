@@ -9,14 +9,18 @@ import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Transform3d;
 import edu.wpi.first.networktables.NetworkTableInstance;
 import edu.wpi.first.networktables.StringPublisher;
-import edu.wpi.first.util.sendable.SendableBuilder;
+import edu.wpi.first.wpilibj.Timer;
+import edu.wpi.first.wpilibj.smartdashboard.Field2d;
+import edu.wpi.first.wpilibj.smartdashboard.FieldObject2d;
 import edu.wpi.first.wpilibj.smartdashboard.SendableChooser;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -79,6 +83,18 @@ public class VisionSubsystem extends SubsystemBase {
 
     private AprilTagFieldLayout activeLayout;
 
+    /**
+     * How long an agreement result stays on the dashboard, since cameras rarely report in every loop
+     */
+    private static final double AGREEMENT_HOLD_SECONDS = 1.0;
+
+    /**
+     * Shows the robot pose from each camera on its own, before the drivetrain combines them
+     */
+    private final Field2d cameraField = new Field2d();
+
+    private double lastAgreementSeconds = Double.NEGATIVE_INFINITY;
+
     public VisionSubsystem(
             double maxPoseAmbiguity,
             VisionMeasurementConsumer addVisionMeasurement) {
@@ -87,7 +103,7 @@ public class VisionSubsystem extends SubsystemBase {
 
     /**
      * Creates a Camera for each configured mount using the same field layout and ambiguity cutoff,
-     * and publishes the field layout chooser.
+     * and publishes the field layout chooser and camera diagnostics.
      */
     public VisionSubsystem(
             VisionConfig config,
@@ -120,6 +136,11 @@ public class VisionSubsystem extends SubsystemBase {
                 .toList();
         useFieldLayout(configuredLayout);
         SmartDashboard.putData("Vision/Field Layout", fieldChooser);
+        for (Camera camera : cameras) {
+            SmartDashboard.putData("Vision/" + camera.getName(), camera);
+        }
+        cameraField.getRobotObject().setPoses(); // Only the cameras belong on this field
+        SmartDashboard.putData("Vision/Field", cameraField);
     }
 
     /**
@@ -149,8 +170,10 @@ public class VisionSubsystem extends SubsystemBase {
             useFieldLayout(selectedLayout);
         }
 
+        List<Pose2d> posesThisLoop = new ArrayList<>();
         for (Camera camera : cameras) {
-            for (Camera.VisionMeasurement measurement : camera.poll()) {
+            List<Camera.VisionMeasurement> measurements = camera.poll();
+            for (Camera.VisionMeasurement measurement : measurements) {
                 addVisionMeasurement.accept(
                         measurement.pose(),
                         measurement.captureTimestampSeconds(),
@@ -158,13 +181,41 @@ public class VisionSubsystem extends SubsystemBase {
                         measurement.bestTargetAmbiguity(),
                         measurement.tagCount());
             }
+
+            FieldObject2d fieldIcon = cameraField.getObject("Camera_" + camera.getName());
+            if (!measurements.isEmpty()) {
+                Pose2d latestPose = measurements.get(measurements.size() - 1).pose();
+                fieldIcon.setPose(latestPose);
+                posesThisLoop.add(latestPose);
+            } else if (!camera.hasTargets()) {
+                fieldIcon.setPoses(); // Hide the icon instead of leaving an old pose
+            }
         }
+        publishAgreement(CameraAgreement.compare(posesThisLoop));
     }
-    
-    @Override
-    public void initSendable(SendableBuilder builder) {
-        for (Camera camera : cameras) {
-            SmartDashboard.putData("Vision/" + camera.getName(), camera);
+
+    /**
+     * Publishes the latest comparison. With nothing recent to compare, CamerasCompared is 0,
+     * CamerasAgree is false and the disagreements are NaN, so old results never look current.
+     */
+    private void publishAgreement(Optional<CameraAgreement> agreement) {
+        double now = Timer.getFPGATimestamp();
+        if (agreement.isPresent()) {
+            lastAgreementSeconds = now;
+        } else if (now - lastAgreementSeconds < AGREEMENT_HOLD_SECONDS) {
+            return;
         }
+
+        SmartDashboard.putNumber(
+                "Vision/CamerasCompared", agreement.map(CameraAgreement::cameraCount).orElse(0));
+        SmartDashboard.putBoolean(
+                "Vision/CamerasAgree",
+                agreement.map(CameraAgreement::isWithinTolerance).orElse(false));
+        SmartDashboard.putNumber(
+                "Vision/MaxDisagreementInches",
+                agreement.map(CameraAgreement::maxDistanceInches).orElse(Double.NaN));
+        SmartDashboard.putNumber(
+                "Vision/MaxDisagreementDeg",
+                agreement.map(CameraAgreement::maxHeadingDegrees).orElse(Double.NaN));
     }
 }

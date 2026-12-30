@@ -26,6 +26,7 @@ public class Camera implements Sendable {
     private final PhotonPoseEstimator poseEstimator;
     // Upper bound on pose ambiguity for single-tag estimates
     private final double maxPoseAmbiguity;
+    private boolean latestFrameHasTargets = false;
 
     /** A vision measurement with all metadata needed for trust computation. */
     public record VisionMeasurement(
@@ -75,6 +76,7 @@ public class Camera implements Sendable {
         List<VisionMeasurement> measurements = new ArrayList<>();
 
         for (PhotonPipelineResult frame : camera.getAllUnreadResults()) {
+            latestFrameHasTargets = frame.hasTargets();
             toMeasurement(
                             camera.getName(),
                             frame,
@@ -148,6 +150,11 @@ public class Camera implements Sendable {
         poseEstimator.setFieldTags(fieldLayout);
     }
 
+    /** Whether the camera is connected and saw any tag in its latest frame, even a rejected one. */
+    public boolean hasTargets() {
+        return latestFrameHasTargets && camera.isConnected();
+    }
+
     public String getName() {
         return camera.getName();
     }
@@ -155,5 +162,6 @@ public class Camera implements Sendable {
     @Override
     public void initSendable(SendableBuilder builder) {
         builder.addBooleanProperty("connected", camera::isConnected, null);
+        builder.addBooleanProperty("hasTargets", this::hasTargets, null);
     }
 }

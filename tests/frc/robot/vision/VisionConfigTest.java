@@ -95,12 +95,14 @@ public final class VisionConfigTest {
         checkField(file, "", AprilTagFields.kDefaultField);
         checkField(file, "\"field\": \"AUTO\",", AprilTagFields.kDefaultField);
         checkField(file, "\"field\": \"auto\",", AprilTagFields.kDefaultField);
+        checkField(file, "\"field\": \"WELDED\",", AprilTagFields.k2026RebuiltWelded);
+        checkField(file, "\"field\": \"AndyMark\",", AprilTagFields.k2026RebuiltAndymark);
         checkField(file, "\"field\": \"k2026RebuiltAndymark\",", AprilTagFields.k2026RebuiltAndymark);
         checkField(file, "\"field\": \"k2026rebuiltandymark\",", AprilTagFields.k2026RebuiltAndymark);
 
         for (String value : List.of("\"k2026Rebuilt\"", "\"\"", "null", "2026")) {
             checkInvalidJson(file, "{\"field\": " + value + ", \"cameras\": []}",
-                    "field must be \"AUTO\" or one of [");
+                    "field must be \"AUTO\", \"WELDED\", \"ANDYMARK\" or one of [");
         }
 
         checkVariants(AprilTagFields.k2026RebuiltWelded,

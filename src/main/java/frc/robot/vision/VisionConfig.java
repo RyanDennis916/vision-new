@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
@@ -33,11 +34,12 @@ import java.util.Set;
  * The settings in deploy/vision.json.
  *
  * @param field the field layout to start with; "AUTO" or a missing entry means WPILib's current
- *     season default
+ *     season default, and "WELDED" or "ANDYMARK" means that version of the current season's field
  * @param cameras one entry per camera, in file order
  */
 public record VisionConfig(AprilTagFields field, List<CameraConfig> cameras) {
     private static final String AUTO_FIELD = "AUTO";
+    private static final List<String> FIELD_VERSIONS = List.of("WELDED", "ANDYMARK");
     private static final ObjectMapper JSON = new ObjectMapper()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
@@ -52,6 +54,10 @@ public record VisionConfig(AprilTagFields field, List<CameraConfig> cameras) {
      * only one layout returns just that one.
      */
     public List<AprilTagFields> fieldVariants() {
+        return variantsOf(field);
+    }
+
+    private static List<AprilTagFields> variantsOf(AprilTagFields field) {
         String game = gameName(field);
         return Arrays.stream(AprilTagFields.values())
                 .filter(candidate -> gameName(candidate).equals(game))
@@ -132,12 +138,20 @@ public record VisionConfig(AprilTagFields field, List<CameraConfig> cameras) {
         if (AUTO_FIELD.equalsIgnoreCase(name)) {
             return AprilTagFields.kDefaultField;
         }
+        String version = name == null ? "" : name.toUpperCase(Locale.ROOT);
+        if (FIELD_VERSIONS.contains(version)) {
+            return variantsOf(AprilTagFields.kDefaultField).stream()
+                    .filter(field -> field.name().toUpperCase(Locale.ROOT).endsWith(version))
+                    .findFirst()
+                    .orElseThrow(() -> invalid(file, "this season has no separate " + version
+                            + " field, so set field to \"AUTO\""));
+        }
         for (AprilTagFields field : AprilTagFields.values()) {
             if (field.name().equalsIgnoreCase(name)) {
                 return field;
             }
         }
-        throw invalid(file, "field must be \"AUTO\" or one of "
+        throw invalid(file, "field must be \"AUTO\", \"WELDED\", \"ANDYMARK\" or one of "
                 + Arrays.toString(AprilTagFields.values()) + ", but was " + value);
     }
 
