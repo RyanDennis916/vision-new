@@ -1,0 +1,17 @@
+# Gradle
+.gradle/
+build/
+
+# VS Code Java output and project files
+bin/
+.classpath
+.project
+.settings/
+.factorypath
+
+# Java
+*.class
+hs_err_pid*
+
+# macOS
+.DS_Store

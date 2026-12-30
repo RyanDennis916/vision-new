@@ -58,7 +58,13 @@ tasks.register('cameraMeasurementTest', JavaExec) {
     mainClass = 'frc.robot.vision.CameraMeasurementTest'
 }
 
+tasks.register('cameraAgreementTest', JavaExec) {
+    dependsOn tasks.named('desktopTestClasses')
+    classpath = sourceSets.desktopTest.runtimeClasspath
+    mainClass = 'frc.robot.vision.CameraAgreementTest'
+}
+
 tasks.named('check') {
     dependsOn 'robotProfileSelectorTest', 'visionMountGeometryTest', 'visionConfigTest',
-            'cameraMeasurementTest'
+            'cameraMeasurementTest', 'cameraAgreementTest'
 }
